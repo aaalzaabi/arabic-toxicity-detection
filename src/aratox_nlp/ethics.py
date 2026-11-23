@@ -218,3 +218,84 @@ def blank_review_frame(examples: pd.DataFrame) -> pd.DataFrame:
 
 def score_matrix(frame: pd.DataFrame, prefix: str) -> np.ndarray:
     return frame[[f"{prefix}_score_{label}" for label in TOXIC_LABELS]].astype(float).values
+
+
+ANNOTATION_EVIDENCE = (
+    "AraTox shows this in practice: the same recurring term often receives different category "
+    "sets from one comment to the next, especially across Hatred, Racial and Cussing. "
+    "A model cannot be more consistent than its labels."
+)
+TRAINING_OBJECTIVE_NOTE = (
+    "Because a false positive falls on a person's legitimate comment, it should usually cost more "
+    "than a miss. A precision-favouring cutoff is the simplest way to act on that. The next step "
+    "is to build the asymmetry into training: a cost-weighted BCE loss that penalises false "
+    "positives more heavily, with a cap on the false-positive rate for each dialect, validated on "
+    "dialect-labelled data. That variant has not been trained in this project."
+)
+REGION_RATE_COLUMNS = (
+    "threshold",
+    "predicted_region",
+    "n",
+    "non_toxic_n",
+    "non_toxic_flagged",
+    "non_toxic_flagged_rate",
+    "label_false_positives",
+    "label_false_positive_rate",
+    "label_false_negatives",
+)
+
+
+def false_positive_rates_by_region(
+    labels: pd.DataFrame,
+    scores: pd.DataFrame,
+    regions: pd.Series,
+    thresholds=(CURRENT_THRESHOLD, 0.8),
+) -> pd.DataFrame:
+    """False-positive rates per predicted region, one row per region and threshold.
+
+    ``labels`` holds the six gold columns, ``scores`` the six probability columns in the
+    same order, and ``regions`` the predicted region for each row. Rates use the right
+    denominators: non-toxic comments for comment-level flags, negative label slots for
+    label-level false positives.
+    """
+    y = labels[list(TOXIC_LABELS)].to_numpy().astype(int)
+    s = scores.to_numpy(dtype=float)
+    if y.shape != s.shape or len(regions) != len(y):
+        raise ValueError("labels, scores and regions must be aligned row for row")
+    region_values = regions.astype(str).to_numpy()
+    groups = sorted(set(region_values)) + ["All"]
+    rows = []
+    for threshold in thresholds:
+        predicted = (s >= threshold).astype(int)
+        for group in groups:
+            mask = np.ones(len(y), bool) if group == "All" else region_values == group
+            gold, pred = y[mask], predicted[mask]
+            non_toxic = gold.sum(axis=1) == 0
+            flagged = int((pred[non_toxic].sum(axis=1) > 0).sum())
+            negatives = int((gold == 0).sum())
+            false_pos = int(((pred == 1) & (gold == 0)).sum())
+            rows.append({
+                "threshold": float(threshold),
+                "predicted_region": group,
+                "n": int(mask.sum()),
+                "non_toxic_n": int(non_toxic.sum()),
+                "non_toxic_flagged": flagged,
+                "non_toxic_flagged_rate": flagged / non_toxic.sum() if non_toxic.any() else 0.0,
+                "label_false_positives": false_pos,
+                "label_false_positive_rate": false_pos / negatives if negatives else 0.0,
+                "label_false_negatives": int(((pred == 0) & (gold == 1)).sum()),
+            })
+    return pd.DataFrame(rows, columns=list(REGION_RATE_COLUMNS))
+
+
+def label_consistency(frame: pd.DataFrame, terms, text_column: str = "text_norm") -> pd.DataFrame:
+    """Share of comments containing each term that carry each toxicity label."""
+    rows = []
+    text = frame[text_column].astype(str)
+    for term in terms:
+        subset = frame[text.str.contains(term, regex=False)]
+        row = {"term": term, "n": int(len(subset))}
+        for label in TOXIC_LABELS:
+            row[label] = float(subset[label].astype(int).mean()) if len(subset) else 0.0
+        rows.append(row)
+    return pd.DataFrame(rows, columns=["term", "n", *TOXIC_LABELS])

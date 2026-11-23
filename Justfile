@@ -30,6 +30,7 @@ ethics:
     uv run python scripts/analyze_false_positive_risk.py
     uv run python scripts/analyze_threshold_tradeoff.py
     uv run python scripts/build_false_positive_review_sample.py
+    uv run python scripts/analyze_dialect_false_positive_rates.py
 app:
     PYTHONPATH=src uv run streamlit run src/aratox_nlp/app.py
 test:

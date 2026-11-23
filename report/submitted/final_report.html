@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ANLP Final Report</title>
+<style>
+  @page {
+    size: A4;
+    margin: 2.5cm;
+    @bottom-right { content: counter(page); font-family: "Times New Roman", Times, serif; font-size: 12pt; }
+  }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    font-size: 12pt;
+    line-height: 1.15;
+    text-align: justify;
+    hyphens: auto;
+  }
+  p { margin: 0 0 6pt 0; text-indent: 0; }
+  h1.title { font-size: 16pt; font-weight: bold; text-align: center; margin: 0 0 6pt 0; line-height: 1.15; }
+  p.author { font-size: 12pt; text-align: center; margin: 0 0 6pt 0; }
+  h2 { font-size: 14pt; font-weight: bold; text-align: left; margin: 12pt 0 6pt 0; line-height: 1.15; break-after: avoid; }
+  h3 { font-size: 12pt; font-weight: bold; text-align: left; margin: 12pt 0 6pt 0; line-height: 1.15; break-after: avoid; }
+  ul { margin: 0 0 6pt 0; padding-left: 16pt; }
+  li { margin: 0 0 2pt 0; }
+  a { color: #0645ad; text-decoration: underline; }
+  code, pre { font-family: "Courier New", Courier, monospace; font-size: 10pt; line-height: 1.0; }
+  pre { margin: 0 0 6pt 0; white-space: pre-wrap; text-align: left; hyphens: none; }
+  table { border-collapse: collapse; width: 100%; font-size: 10pt; line-height: 1.0; margin: 0 0 6pt 0; break-inside: avoid; }
+  th, td { border-top: 0.5pt solid #000; border-bottom: 0.5pt solid #000; padding: 1.5pt 4pt; white-space: nowrap; text-align: right; vertical-align: top; }
+  th { font-weight: bold; }
+  th:first-child, td:first-child { text-align: left; }
+  td.l, th.l { text-align: left; white-space: normal; }
+  tr.primary td { font-weight: bold; }
+  .caption { font-size: 10pt; line-height: 1.0; text-align: left; margin: 0 0 3pt 0; }
+  .fig { margin: 0 0 6pt 0; break-inside: avoid; }
+  .fig img { display: block; width: 100%; height: auto; margin: 0 0 3pt 0; }
+  .fig.half img { width: 72%; margin-left: auto; margin-right: auto; }
+  .ar { font-family: "Times New Roman", "Geeza Pro", serif; direction: rtl; unicode-bidi: isolate; }
+  .pagebreak { break-before: page; }
+  .refs p { text-align: left; padding-left: 18pt; text-indent: -18pt; }
+</style>
+</head>
+<body>
+
+<h1 class="title">Arabic Toxicity Detection Across Dialects: Comparing Classical NLP, QARiB and Jais-2</h1>
+<p class="author">Ayesha Ali Al Zaabi</p>
+
+<h2>Abstract</h2>
+<p>Arabic toxicity detection is difficult because social-media Arabic mixes Modern Standard Arabic with regional dialects, non-standard spelling and slang. On the AraTox benchmark (36,708 comments, six toxicity categories) I compare a TF-IDF + Linear SVM baseline, the Arabic BERT model QARiB fine-tuned for multi-label classification, and the LLM Jais-2-8B-Chat prompted without training. All decisions were made on validation data, and the held-out test set was scored once. On test, fine-tuned QARiB reaches 0.914 Macro-F1 against 0.904 for TF-IDF (+0.010, 95% bootstrap CI [+0.003, +0.018]). A calibrated TF-IDF + QARiB ensemble with per-label thresholds is best, at 0.921 with the fewest false positives (234). Zero-shot Jais-2 reaches only 0.346 and is roughly 1,400 times slower per comment than batched QARiB. Error analysis shows that about 90% of QARiB's errors are wrong or incomplete categories on comments it correctly flags as toxic, and that these are concentrated in the overlapping Hatred, Racial and Cussing labels. Robustness tests show that every model fails on Arabizi (Latin-script Arabic).</p>
+
+<h2>1. Motivation and objectives</h2>
+<p><b>Problem.</b> Online Arabic covers Modern Standard Arabic and many regional varieties, written with dialect spellings, letter elongation, emoji and code-switching. A classifier must handle this variety and also identify the <i>kind</i> of harm, since moderation policy treats a cuss word differently from racial or violent content. I treat the task as (i) binary toxic/non-toxic classification and (ii) multi-label classification over six AraTox categories: Appearance, Cussing, Hatred, Racial, Sexual and Violence.</p>
+<p><b>Intended users and value.</b> The intended users are Arabic trust-and-safety and content-analysis teams, who need to know whether a large pretrained model is worth its cost over a cheap classical one, and how each model's errors would affect human review. The scientific value is a controlled comparison of three NLP paradigms (sparse features, a fine-tuned encoder and a prompted generative LLM) on one consistently annotated multi-dialect benchmark, with uncertainty estimates rather than single point scores. The system is built as decision support, not as an autonomous moderator.</p>
+<p><b>Objectives.</b> (1) Build a leakage-free pipeline and a strong classical baseline. (2) Fine-tune QARiB and test whether its gain over the baseline is statistically reliable. (3) Evaluate Jais-2 with zero-shot and few-shot prompts and a validated JSON output. (4) Compare quality, false positives, calibration, latency and robustness, and analyse errors by label and predicted dialect. (5) Deliver reproducible code and a Streamlit demo.</p>
+
+<h2>2. Deliverables</h2>
+<ul>
+  <li><b>Code repository:</b> <a href="https://github.com/aaalzaabi/arabic-toxicity-detection">https://github.com/aaalzaabi/arabic-toxicity-detection</a>, commit <a href="https://github.com/aaalzaabi/arabic-toxicity-detection/commit/e16c1bcfa91379d87d55fa087ae203e8fa01fc4d"><code>e16c1bcfa91379d87d55fa087ae203e8fa01fc4d</code></a>. It contains <code>src/aratox_nlp</code>, 22 experiment scripts, configs, unit tests and a <code>Justfile</code> with one command per stage.</li>
+  <li><b>Results:</b> metrics, bootstrap intervals, calibration parameters and figures in <code>outputs/</code>; final test scores and SHA-256 fingerprints of the frozen models in <code>outputs/final/</code>.</li>
+  <li><b>Demo:</b> Streamlit app (<code>src/aratox_nlp/app.py</code>) with analysis, model comparison, responsible-AI, error, dialect and final-results tabs, word-occlusion highlighting and CSV batch scoring.</li>
+  <li><b>Data and models:</b> <a href="https://huggingface.co/datasets/Alshargi/Aratox">AraTox</a> (CC-BY-4.0) is downloaded by <code>scripts/prepare_data.py</code>, not redistributed. The base models are <a href="https://huggingface.co/ahmedabdelali/bert-base-qarib">QARiB</a>, <a href="https://huggingface.co/inception42/Jais-2-8B-Chat">Jais-2-8B-Chat</a> (gated) and <a href="https://huggingface.co/CAMeL-Lab/bert-base-arabic-camelbert-mix-did-nadi">CAMeLBERT-Mix NADI</a>. The fine-tuned weights (541 MB) are not committed. They can be retrained with <code>just svm</code> and <code>just qarib</code>.</li>
+</ul>
+
+<h2>3. Methods and implementation</h2>
+<h3>3.1 Data and preparation</h3>
+<p>AraTox is a single, manually annotated corpus of Arabic-script social-media comments from Gulf, Levantine, Nile Basin, North African and Yemeni Arabic and MSA. The public release has a training set (33,038 rows) and a test set (3,670 rows). One consistently labelled corpus avoids the label mismatches of merged datasets. I derive <i>binary toxic</i> = 1 if any of the six labels is positive; the <code>NOT</code> column is kept only as a consistency check (0 conflicts found). A validation set (15%, n = 4,956) is split from the public training data with a fixed seed and stratified on the full six-label signature, so rare label combinations appear in every split. The final split sizes are 28,082 / 4,956 / 3,670, with 72% toxic comments in each.</p>
+<p>Normalisation is configurable. I remove URLs, user mentions, diacritics and tatweel, unify alef variants and collapse whitespace. I deliberately do <i>not</i> merge yā'/alif maqṣūra or tā' marbūṭa, because these spellings carry dialect information. Each normalised text is hashed to detect duplicates within and across splits (Section 4.1).</p>
+<h3>3.2 Models</h3>
+<p><b>TF-IDF + Linear SVM (classical baseline).</b> Word 1–3-gram and character 2–5-gram TF-IDF features (min_df = 2) feed a one-vs-rest Linear SVM with balanced class weights, plus a separate binary SVM. Character n-grams are robust to dialect spelling variation and clitics.</p>
+<p><b>QARiB (fine-tuned encoder).</b> <code>bert-base-qarib</code> was pre-trained on about 420M Arabic tweets plus formal text (Abdelali et al., 2021), so it suits dialectal social-media text better than MSA-only BERTs. I attach a six-logit head trained with <code>BCEWithLogitsLoss</code> (independent sigmoids, as the task is multi-label). Settings: max length 192 tokens (the median comment is 15 words), batch size 16, learning rate 2×10<sup>−5</sup>, weight decay 0.01, 4 epochs, seed 42, trained on Apple MPS (~14 min per epoch). Validation Macro-F1 rose from 0.884 after epoch 1 to 0.904 after epoch 4.</p>
+<p><b>Jais-2-8B-Chat (prompted LLM)</b> tests whether an Arabic-centric LLM can classify without training. A system prompt lists the six labels and requires a single JSON object; the output is parsed and schema-validated, and unparseable answers are logged and counted as "no label" rather than repaired. I compared zero-shot prompting with a 3-example few-shot prompt, using greedy decoding and bfloat16 weights on MPS.</p>
+<p><b>Calibration and ensemble (added after the proposal).</b> SVM margins are not probabilities, so I fitted per-label Platt scaling on validation for both models. The ensemble averages the calibrated TF-IDF and QARiB probabilities (weight 0.5). Per-label thresholds were searched on a 0.10–0.90 grid. To stop the threshold search from scoring itself, every tuned system was selected using 5-fold <i>cross-fitted</i> validation estimates. I also built a dynamic int8 QARiB for CPU deployment.</p>
+<h3>3.3 Changes from the proposal</h3>
+<p>(1) The proposal planned to report results by true dialect, but public AraTox rows carry no dialect label. Rather than invent labels, I ran an independent dialect identifier (CAMeLBERT-Mix fine-tuned on NADI) and report toxicity results by <i>predicted</i> region as an exploratory analysis only. (2) Calibration, the ensemble, int8 quantisation, bootstrap tests and a robustness test were added to answer the cost/benefit question more rigorously. (3) Jais-2 prompt selection used 500 validation rows because inference costs about 2.7 s per comment; the chosen prompt was then scored on the full test set.</p>
+
+<h2>4. Evaluation and results</h2>
+<h3>4.1 Evaluation data and protocol</h3>
+<p><b>Adequacy of the data.</b> <i>Relevance:</i> AraTox is natural social-media Arabic labelled with exactly the six target categories. <i>Coverage:</i> it spans the major dialect groups and every label has at least 308 positive test examples (Violence) and up to 1,074 (Cussing). <i>Size:</i> 28k training comments are enough to fine-tune a BERT-base model, and 3,670 test comments give Macro-F1 confidence intervals about ±0.008 wide. <i>Quality:</i> the labels are manual, but the categories overlap (Section 4.3), which limits the attainable score. <i>Separation:</i> the official test split was never used for training, tuning, calibration or model choice. All decisions were frozen and fingerprinted before a single test run, and the scoring script refuses to run a second time or to run if a frozen file has changed. Hashing the normalised text found 12 train–test and 6 validation–test near-duplicates (0.3% and 0.2% of test). These are too few to affect conclusions and were kept so the official test set stays intact.</p>
+<p><b>Metrics.</b> The primary metric is multi-label <b>Macro-F1</b>, which weights rare labels such as Violence equally with frequent ones. I also report Micro-F1, Hamming loss, subset accuracy, binary Macro-F1 and false-positive counts (a non-toxic label wrongly assigned), since false positives are the costly error for human reviewers. Differences are tested with 95% paired bootstrap intervals over the same test rows, and with McNemar's test on binary decisions.</p>
+<h3>4.2 Main results</h3>
+<p class="caption"><b>Table 1.</b> Held-out test results (n = 3,670). Macro-F1 with 95% paired-bootstrap CI. FP = label-level false positives. The primary system was chosen on validation before testing.</p>
+<table>
+  <tr><th>System</th><th>Macro-F1 [95% CI]</th><th>Micro-F1</th><th>Hamming</th><th>Subset acc.</th><th>Bin. M-F1</th><th>FP</th></tr>
+  <tr><td>TF-IDF + SVM</td><td>0.904 [0.895, 0.912]</td><td>0.912</td><td>0.031</td><td>0.852</td><td>0.968</td><td>294</td></tr>
+  <tr><td>TF-IDF + SVM, tuned cutoffs</td><td>0.899 [0.890, 0.907]</td><td>0.910</td><td>0.032</td><td>0.846</td><td>0.969</td><td>327</td></tr>
+  <tr><td>QARiB, 0.50 cutoff</td><td>0.914 [0.906, 0.922]</td><td>0.922</td><td>0.028</td><td>0.869</td><td>0.984</td><td>315</td></tr>
+  <tr><td>QARiB, tuned cutoffs</td><td>0.915 [0.907, 0.923]</td><td>0.924</td><td>0.026</td><td>0.873</td><td>0.984</td><td>267</td></tr>
+  <tr class="primary"><td>Ensemble, calibrated + tuned</td><td>0.921 [0.913, 0.928]</td><td>0.928</td><td>0.025</td><td>0.879</td><td>0.984</td><td>234</td></tr>
+  <tr><td>QARiB int8 (CPU)</td><td>0.908 [0.900, 0.916]</td><td>0.918</td><td>0.029</td><td>0.865</td><td>0.979</td><td>264</td></tr>
+  <tr><td>Jais-2-8B-Chat, zero-shot</td><td>0.346 [0.333, 0.359]</td><td>0.456</td><td>–</td><td>–</td><td>0.619</td><td>–</td></tr>
+</table>
+<p><b>Encoder vs. classical baseline.</b> QARiB beats TF-IDF by +0.010 Macro-F1 (CI [+0.003, +0.018]) on test and +0.013 [+0.006, +0.020] on validation. On validation binary decisions it corrects 108 TF-IDF errors while introducing only 30 new ones (McNemar <i>p</i> = 1.6×10<sup>−11</sup>). The gain is real but small; it is largest on Racial (+0.028 F1), while TF-IDF ties or wins on Sexual and Violence, where lexical cues dominate. The cost is large: 0.05 ms per comment for TF-IDF on CPU vs. 2.0 ms for batched QARiB on GPU (Table A2).</p>
+<p><b>Ensemble, calibration and thresholds.</b> The ensemble adds +0.007 [+0.002, +0.012] over QARiB and has the fewest false positives (234 vs. 315 for QARiB at 0.50). Platt scaling cuts the SVM's expected calibration error from 0.209 to 0.009 on test. Tuned per-label cutoffs did not help TF-IDF on test (−0.005). Thresholds are therefore treated as a policy choice: on validation, raising QARiB's cutoff from 0.50 to 0.80 removes 32% of false positives (400→273) and adds 20% more missed labels (460→553) at almost the same Macro-F1. Int8 QARiB halves model size and doubles single-comment CPU speed for −0.006 Macro-F1.</p>
+<p><b>Prompted LLM.</b> Zero-shot Jais-2 reached 0.369 Macro-F1 on validation. The 3-shot prompt was much worse (0.129): its examples were all toxic and it gave no label definitions. On test, zero-shot Jais-2 scores 0.346, with 0.7% unparseable answers and a median of 2.8 s per comment. Its per-label F1 ranges from 0.67 (Cussing) to 0.03 (Appearance). Recall on Appearance, Racial and Violence is 0.02–0.18: without definitions the model cannot recover AraTox's notion of each category. Every supervised system beats it by more than 0.55 Macro-F1.</p>
+<h3>4.3 Error analysis</h3>
+<p><b>Most errors concern the category, not whether the comment is toxic.</b> Of QARiB's 679 validation errors (exact-match), 614 (90%) occur on toxic comments that QARiB correctly flagged as toxic but labelled with a wrong or incomplete set of categories. Only 28 are false alarms on non-toxic comments and 37 are missed toxic comments, which is why binary Macro-F1 (0.984) far exceeds multi-label Macro-F1. The errors cluster in Hatred and Racial (128 and 105 false positives, 124 and 145 false negatives, against 23–71 for other labels) and in the Hatred/Racial/Cussing boundary. The training data show that this boundary is inherently ambiguous. A common Egyptian slur for "effeminate men" is labelled Hatred in 89% and Cussing in 53% of its 227 training comments. An Arabic profanity meaning "sodomites" is always Cussing but also Sexual in 47% of 145 comments. Sectarian and national insults are labelled Racial in some comments and Hatred only in others (Appendix C). A model cannot be more consistent than its labels, so further gains here need clearer label definitions, not only larger models. In 540 validation comments (11%) exactly one of TF-IDF and QARiB is fully correct: QARiB in 321 and TF-IDF in 219. Their partly independent errors explain why the ensemble helps.</p>
+<p><b>Robustness.</b> On 1,000 perturbed validation comments, diacritics and tatweel had no effect, because preprocessing removes them. Elongated letters cost 0.08–0.10 Macro-F1 and simple typos 0.06–0.07. QARiB was more stable than TF-IDF, changing binary decisions on 4.6% vs. 10.9% of comments under elongation. Arabizi transliteration collapsed every model to Macro-F1 ≤ 0.014, a clear coverage gap because AraTox contains only Arabic script.</p>
+<p><b>Predicted dialect (exploratory).</b> Grouped by the region that CAMeLBERT-NADI predicts, QARiB's validation Macro-F1 ranges from 0.877 (Levantine, n = 512) to 0.919 (Gulf, n = 1,120). These are not ground-truth dialects: NADI has no MSA class, and the predicted-Maghrebi group is only 38% toxic (62–87% elsewhere), suggesting it absorbs formal text. The gaps are a hypothesis for a dialect-labelled audit, not a fairness finding.</p>
+
+<h2>5. Conclusion</h2>
+<p>I built a leakage-controlled pipeline for Arabic multi-label toxicity detection on AraTox, compared three NLP paradigms, and scored the frozen systems once on the held-out test set. Fine-tuned QARiB gives a small but statistically reliable gain over a strong character-n-gram SVM (+0.010 Macro-F1). A calibrated ensemble of the two is best (0.921 Macro-F1) and produces 26% fewer false positives than QARiB alone. A prompted 8B Arabic LLM without training is far behind (0.346) and about 1,400× slower per comment than batched QARiB, so supervised fine-tuning remains clearly better here. Remaining errors are mostly category confusions at the ambiguous Hatred/Racial/Cussing boundary, plus a complete failure on Arabizi. The most valuable next steps are clearer label guidelines, Arabizi data and a dialect-labelled test set, rather than larger models.</p>
+
+<h2>References</h2>
+<div class="refs">
+<p>Abdelali, A., Hassan, S., Mubarak, H., Darwish, K. and Samih, Y. (2021). Pre-Training BERT on Arabic Tweets: Practical Considerations. <i>arXiv:2102.10684</i>.</p>
+<p>Abdul-Mageed, M., Zhang, C., Bouamor, H. and Habash, N. (2020). NADI 2020: The First Nuanced Arabic Dialect Identification Shared Task. In <i>Proceedings of the Fifth Arabic NLP Workshop (WANLP)</i>.</p>
+<p>Alshargi et al. (2026). AraTox: Arabic multi-dialect toxicity dataset. Hugging Face: <a href="https://huggingface.co/datasets/Alshargi/Aratox">datasets/Alshargi/Aratox</a>.</p>
+<p>Efron, B. and Tibshirani, R. J. (1993). <i>An Introduction to the Bootstrap</i>. Chapman &amp; Hall.</p>
+<p>Guo, C., Pleiss, G., Sun, Y. and Weinberger, K. Q. (2017). On Calibration of Modern Neural Networks. In <i>Proceedings of ICML</i>.</p>
+<p>Inoue, G., Alhafni, B., Baimukan, N., Bouamor, H. and Habash, N. (2021). The Interplay of Variant, Size, and Task Type in Arabic Pre-trained Language Models. In <i>Proceedings of the Sixth Arabic NLP Workshop (WANLP)</i>.</p>
+<p>Inception (2025). Jais-2-8B-Chat model card. Hugging Face: <a href="https://huggingface.co/inception42/Jais-2-8B-Chat">inception42/Jais-2-8B-Chat</a>.</p>
+<p>McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. <i>Psychometrika</i>, 12(2), 153–157.</p>
+<p>Pedregosa, F. et al. (2011). Scikit-learn: Machine Learning in Python. <i>Journal of Machine Learning Research</i>, 12, 2825–2830.</p>
+<p>Platt, J. (1999). Probabilistic Outputs for Support Vector Machines and Comparisons to Regularized Likelihood Methods. In <i>Advances in Large Margin Classifiers</i>, MIT Press.</p>
+<p>Sengupta, N. et al. (2023). Jais and Jais-chat: Arabic-Centric Foundation and Instruction-Tuned Open Generative Large Language Models. <i>arXiv:2308.16149</i>.</p>
+</div>
+
+<div class="pagebreak"></div>
+<h2>Appendix A. Detailed results</h2>
+<p class="caption"><b>Table A1.</b> Per-label test F1 (n = 3,670; positive support in brackets).</p>
+<table>
+  <tr><th>System</th><th>Appear. [498]</th><th>Cussing [1074]</th><th>Hatred [700]</th><th>Racial [434]</th><th>Sexual [867]</th><th>Violence [308]</th></tr>
+  <tr><td>TF-IDF + SVM</td><td>0.909</td><td>0.929</td><td>0.879</td><td>0.808</td><td>0.966</td><td>0.930</td></tr>
+  <tr><td>TF-IDF + SVM, tuned</td><td>0.909</td><td>0.928</td><td>0.876</td><td>0.802</td><td>0.970</td><td>0.907</td></tr>
+  <tr><td>QARiB, 0.50</td><td>0.920</td><td>0.940</td><td>0.891</td><td>0.836</td><td>0.968</td><td>0.927</td></tr>
+  <tr><td>QARiB, tuned</td><td>0.922</td><td>0.945</td><td>0.893</td><td>0.838</td><td>0.969</td><td>0.924</td></tr>
+  <tr class="primary"><td>Ensemble</td><td>0.928</td><td>0.942</td><td>0.907</td><td>0.843</td><td>0.966</td><td>0.938</td></tr>
+  <tr><td>QARiB int8</td><td>0.911</td><td>0.935</td><td>0.885</td><td>0.826</td><td>0.968</td><td>0.926</td></tr>
+  <tr><td>Jais-2 zero-shot</td><td>0.031</td><td>0.670</td><td>0.366</td><td>0.259</td><td>0.558</td><td>0.194</td></tr>
+</table>
+<p class="caption"><b>Table A2.</b> Efficiency. Latency per comment; TF-IDF and QARiB measured on 500 validation comments.</p>
+<table>
+  <tr><th>Model</th><th>Size</th><th>Hardware</th><th>Batched</th><th>Single comment</th><th>Validation Macro-F1</th></tr>
+  <tr><td>TF-IDF + SVM</td><td>–</td><td>CPU</td><td>0.05 ms</td><td>–</td><td>0.891</td></tr>
+  <tr><td>QARiB fp32</td><td>541 MB</td><td>Apple MPS</td><td>1.7 ms</td><td>15.0 ms</td><td>0.904</td></tr>
+  <tr><td>QARiB fp32</td><td>541 MB</td><td>CPU</td><td>4.8 ms</td><td>24.1 ms</td><td>0.904</td></tr>
+  <tr><td>QARiB int8</td><td>284 MB</td><td>CPU</td><td>8.9 ms</td><td>11.5 ms</td><td>0.897</td></tr>
+  <tr><td>Jais-2-8B-Chat</td><td>8B params, bf16</td><td>Apple MPS</td><td>–</td><td>2,640 ms (median)</td><td>0.369 (500 rows)</td></tr>
+</table>
+<p class="caption"><b>Table A3.</b> Jais-2 prompt selection on the first 500 validation rows. The validation split is a stratified random sample, so these rows are representative. The test file is ordered by label, so an earlier 500-row test run was discarded and the full test set was scored instead.</p>
+<table>
+  <tr><th>Prompt</th><th>Macro-F1</th><th>Micro-F1</th><th>Binary Macro-F1</th><th>Unparseable</th><th>Median latency</th></tr>
+  <tr class="primary"><td>Zero-shot (chosen)</td><td>0.369</td><td>0.473</td><td>0.615</td><td>1.6%</td><td>2.6 s</td></tr>
+  <tr><td>Few-shot (3 toxic examples)</td><td>0.129</td><td>0.182</td><td>0.359</td><td>0.6%</td><td>3.5 s</td></tr>
+</table>
+<p class="caption"><b>Table A4.</b> Perturbation robustness on 1,000 validation comments (change in Macro-F1; binary flip rate in brackets).</p>
+<table>
+  <tr><th>Perturbation</th><th>TF-IDF + SVM</th><th>QARiB</th><th>Ensemble</th></tr>
+  <tr><td>Diacritics / tatweel added</td><td>0.000 [0.0%]</td><td>0.000 [0.0%]</td><td>0.000 [0.0%]</td></tr>
+  <tr><td>Emoji appended</td><td>−0.001 [0.2%]</td><td>+0.001 [0.1%]</td><td>+0.000 [0.1%]</td></tr>
+  <tr><td>English words mixed in</td><td>−0.000 [0.0%]</td><td>+0.003 [0.4%]</td><td>−0.003 [0.8%]</td></tr>
+  <tr><td>Typos (swap/drop)</td><td>−0.070 [7.4%]</td><td>−0.062 [3.5%]</td><td>−0.067 [5.1%]</td></tr>
+  <tr><td>Elongated letters</td><td>−0.095 [10.9%]</td><td>−0.081 [4.6%]</td><td>−0.082 [5.9%]</td></tr>
+  <tr><td>Arabizi (Latin script)</td><td>−0.878 [68.5%]</td><td>−0.897 [70.5%]</td><td>−0.909 [70.3%]</td></tr>
+</table>
+<p class="caption"><b>Table A5.</b> QARiB validation results grouped by <i>predicted</i> region (CAMeLBERT-Mix NADI). Exploratory only; not ground-truth dialect.</p>
+<table>
+  <tr><th>Predicted region</th><th>n</th><th>Toxic share</th><th>Macro-F1</th><th>Micro-F1</th><th>Binary FP</th><th>Binary FN</th></tr>
+  <tr><td>Gulf</td><td>1,120</td><td>0.82</td><td>0.919</td><td>0.932</td><td>8</td><td>5</td></tr>
+  <tr><td>Egyptian</td><td>619</td><td>0.87</td><td>0.908</td><td>0.925</td><td>1</td><td>4</td></tr>
+  <tr><td>Maghrebi</td><td>902</td><td>0.38</td><td>0.901</td><td>0.904</td><td>7</td><td>5</td></tr>
+  <tr><td>Iraqi</td><td>746</td><td>0.77</td><td>0.884</td><td>0.894</td><td>5</td><td>13</td></tr>
+  <tr><td>Other (Yemeni, Sudanese, …)</td><td>1,057</td><td>0.81</td><td>0.879</td><td>0.924</td><td>3</td><td>3</td></tr>
+  <tr><td>Levantine</td><td>512</td><td>0.62</td><td>0.877</td><td>0.900</td><td>4</td><td>7</td></tr>
+</table>
+
+<h2>Appendix B. Figures</h2>
+<div class="fig half"><img src="../outputs/figures/final_test_macro_f1.png" alt="Bar chart of test Macro-F1 with confidence intervals for six systems">
+<p class="caption"><b>Figure B1.</b> Test Macro-F1 with 95% bootstrap intervals; the primary (ensemble) system is shown in teal.</p></div>
+<div class="fig half"><img src="../outputs/figures/qarib_threshold_precision_recall.png" alt="QARiB macro precision rising and macro recall falling as threshold increases">
+<p class="caption"><b>Figure B2.</b> QARiB validation threshold trade-off: macro precision rises and macro recall falls as the cutoff increases.</p></div>
+<div class="fig half"><img src="../outputs/figures/reliability_validation.png" alt="Reliability diagram before and after Platt calibration">
+<p class="caption"><b>Figure B3.</b> Reliability on validation before and after Platt calibration.</p></div>
+<div class="fig half"><img src="../outputs/figures/tfidf_vs_qarib_per_label_f1.png" alt="Per-label validation F1 for TF-IDF and QARiB">
+<p class="caption"><b>Figure B4.</b> Per-label validation F1, TF-IDF + SVM vs. QARiB.</p></div>
+
+<h2>Appendix C. Error examples and label consistency</h2>
+<p class="caption"><b>Table C1.</b> Share of training comments containing a recurring term that carry each label. The same term receives different category sets, which caps the attainable multi-label F1.</p>
+<table>
+  <tr><th>Term (gloss)</th><th>n</th><th>Hatred</th><th>Cussing</th><th>Sexual</th><th>Racial</th></tr>
+  <tr><td><span class="ar">خولات</span> (Egyptian slur for effeminate men)</td><td>227</td><td>0.89</td><td>0.53</td><td>0.14</td><td>0.08</td></tr>
+  <tr><td><span class="ar">منايك</span> (profanity, "sodomites")</td><td>145</td><td>0.08</td><td>1.00</td><td>0.47</td><td>0.05</td></tr>
+  <tr><td><span class="ar">العصملي</span> ("the Ottoman", political/national insult)</td><td>186</td><td>0.84</td><td>0.26</td><td>0.01</td><td>0.37</td></tr>
+</table>
+<p class="caption" style="break-before: page"><b>Table C2.</b> Representative QARiB validation errors (gold → predicted). Offensive content is reproduced only as needed for analysis.</p>
+<table>
+  <tr><th class="l">Comment</th><th class="l">Gold → Predicted</th><th class="l">Pattern</th></tr>
+  <tr><td class="l"><span class="ar">المنافسة بين الشيعة و السنة على تيكتوك كتير حامية 🔥 🔥</span></td><td class="l">none → Hatred</td><td class="l">False positive triggered by sect names in a neutral comment</td></tr>
+  <tr><td class="l"><span class="ar">أنيق موح 🇸🇦♥️♥️♥️</span></td><td class="l">none → Appearance</td><td class="l">Compliment about looks read as an appearance insult</td></tr>
+  <tr><td class="l"><span class="ar">يلعن ابوك يا اسمر 😂 😂</span></td><td class="l">Cussing, Racial → Cussing</td><td class="l">Implicit racial reference ("dark-skinned") missed</td></tr>
+  <tr><td class="l"><span class="ar">يمانيه الله من الثوم والبصل والقات لو حصل</span></td><td class="l">Racial → none</td><td class="l">Implicit stereotype with no profanity missed</td></tr>
+  <tr><td class="l"><span class="ar">اعداء الامة العربية طول التاريخ</span></td><td class="l">Hatred → none</td><td class="l">Short context-dependent hostility missed</td></tr>
+  <tr><td class="l"><span class="ar">جثته عند عمك العصملي</span></td><td class="l">Violence → Hatred, Racial</td><td class="l">Model follows the term's usual labels rather than the violent content</td></tr>
+</table>
+
+<h2>Appendix D. Reproduction</h2>
+<pre>uv sync --extra dev
+just prepare        # download AraTox, normalise, split, data_report.json
+just svm            # TF-IDF + Linear SVM
+just qarib          # fine-tune QARiB (CUDA / MPS / CPU)
+just calibrate      # Platt scaling, cross-fitted thresholds, ensemble, CIs
+just robustness &amp;&amp; just quantize
+just freeze         # SHA-256 fingerprints of frozen files
+just final-test     # scores the held-out test set once; refuses a second run
+just jais-validation &amp;&amp; uv run python scripts/jais_final.py test
+just app            # Streamlit demo</pre>
+<p class="caption"><b>Jais-2 system prompt (zero-shot).</b></p>
+<pre>System: You are an Arabic toxicity classification model. Return JSON only.
+Do not explain. Allowed labels: Appearance, Cussing, Hatred, Racial, Sexual,
+Violence. Each label must be 0 or 1. Also return binary_toxic as 0 or 1.
+User: Classify the following Arabic text. Text: &lt;comment&gt;
+Output exactly one JSON object matching this schema:
+{"binary_toxic": 0, "labels": {"Appearance": 0, ..., "Violence": 0}}</pre>
+
+</body>
+</html>

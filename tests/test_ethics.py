@@ -119,3 +119,37 @@ def test_app_keeps_ethics_warnings_and_does_not_feed_dialect_into_toxicity():
     assert "load_dialect" not in responsible
     assert "load_qarib" not in responsible
     assert "score_pair" not in responsible
+
+
+def test_false_positive_rates_by_region_use_correct_denominators():
+    from aratox_nlp.ethics import false_positive_rates_by_region
+
+    labels = pd.DataFrame(
+        [[0] * 6, [0] * 6, [1, 0, 0, 0, 0, 0], [0] * 6],
+        columns=list(TOXIC_LABELS),
+    )
+    scores = pd.DataFrame([
+        [0.9, 0, 0, 0, 0, 0],   # non-toxic, flagged at both cutoffs
+        [0.6, 0, 0, 0, 0, 0],   # non-toxic, flagged at 0.5 only
+        [0.9, 0, 0, 0, 0, 0],   # true positive
+        [0, 0, 0, 0, 0, 0],     # non-toxic, clean
+    ])
+    regions = pd.Series(["A", "A", "A", "B"])
+    out = false_positive_rates_by_region(labels, scores, regions).set_index(["threshold", "predicted_region"])
+    a = out.loc[(0.5, "A")]
+    assert a.non_toxic_n == 2 and a.non_toxic_flagged == 2
+    assert a.label_false_positives == 2
+    assert a.label_false_positive_rate == pytest.approx(2 / 17)
+    assert out.loc[(0.8, "A")].non_toxic_flagged == 1
+    assert out.loc[(0.5, "B")].non_toxic_flagged_rate == 0.0
+    assert out.loc[(0.5, "All")].n == 4
+
+
+def test_label_consistency_shares():
+    from aratox_nlp.ethics import label_consistency
+
+    frame = pd.DataFrame({"text_norm": ["x foo", "foo y", "bar"], **{label: [0, 0, 0] for label in TOXIC_LABELS}})
+    frame.loc[0, "Hatred"] = 1
+    out = label_consistency(frame, ["foo"]).iloc[0]
+    assert out.n == 2
+    assert out.Hatred == pytest.approx(0.5)

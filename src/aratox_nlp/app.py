@@ -40,6 +40,8 @@ from aratox_nlp.config import ROOT, load_yaml
 from aratox_nlp.constants import TOXIC_LABELS
 from aratox_nlp.ethics import (
     ANNOTATION_BIAS,
+    ANNOTATION_EVIDENCE,
+    TRAINING_OBJECTIVE_NOTE,
     DIALECT_CAVEAT,
     DIALECT_NOT_IDENTITY,
     EXPLORER_NOTE,
@@ -923,6 +925,29 @@ def dialect_check_view():
     st.caption("Your labels judge writing style only. They are not nationality, and they never change a toxicity score.")
 
 
+TERM_GLOSSES = {
+    "خولات": "Egyptian slur for effeminate men",
+    "منايك": "profanity, \"sodomites\"",
+    "العصملي": "\"the Ottoman\", political/national insult",
+}
+
+
+def region_rate_view(rates: pd.DataFrame) -> pd.DataFrame:
+    """One row per predicted region, 0.50 and 0.80 side by side."""
+    table = rates.pivot(index="predicted_region", columns="threshold")
+    shown = pd.DataFrame(index=table.index)
+    shown["Non-toxic n"] = table[("non_toxic_n", table.columns.levels[1][0])].astype(int)
+    for threshold in sorted(rates.threshold.unique()):
+        shown[f"Non-toxic flagged @{threshold:.2f}"] = [
+            f"{rate:.1%} ({int(count)})"
+            for rate, count in zip(table[("non_toxic_flagged_rate", threshold)], table[("non_toxic_flagged", threshold)])
+        ]
+    for threshold in sorted(rates.threshold.unique()):
+        shown[f"Label FP rate @{threshold:.2f}"] = table[("label_false_positive_rate", threshold)].map(lambda value: f"{value:.2%}")
+    order = [region for region in table.index if region != "All"] + (["All"] if "All" in table.index else [])
+    return shown.loc[order].reset_index().rename(columns={"predicted_region": "Predicted region"})
+
+
 def responsible_ai_view():
     ethics_dir = ROOT / "outputs" / "ethics"
     metrics = ROOT / "outputs" / "metrics"
@@ -1047,6 +1072,24 @@ def responsible_ai_view():
     else:
         st.info("Run `uv run python scripts/analyze_threshold_tradeoff.py` to create the threshold table.")
 
+    region_rates_path = ethics_dir / "false_positive_rate_by_predicted_region.csv"
+    region_rates = read_table(region_rates_path) if region_rates_path.is_file() else None
+    st.subheader("Consequence for the training objective")
+    if region_rates is not None:
+        overall = region_rates[region_rates.predicted_region == "All"].set_index("threshold")
+        by_region = region_rates[region_rates.predicted_region != "All"].pivot(
+            index="predicted_region", columns="threshold", values="label_false_positives"
+        )
+        low, high = sorted(overall.index)[0], sorted(overall.index)[-1]
+        fp_low, fp_high = int(overall.loc[low, "label_false_positives"]), int(overall.loc[high, "label_false_positives"])
+        fn_extra = int(overall.loc[high, "label_false_negatives"] - overall.loc[low, "label_false_negatives"])
+        every_region = bool((by_region[high] < by_region[low]).all())
+        cards = st.columns(3)
+        cards[0].metric(f"Label false positives at {high:.2f}", f"{fp_high:,}", f"{(fp_high - fp_low) / fp_low:+.0%} vs {low:.2f}", delta_color="inverse")
+        cards[1].metric(f"Extra missed labels at {high:.2f}", f"{fn_extra:,}")
+        cards[2].metric("Lower in every predicted region", "Yes" if every_region else "No")
+    st.write(TRAINING_OBJECTIVE_NOTE)
+
     st.subheader("Manual False-Positive Review")
     st.warning(REVIEWER_WARNING)
     review_path = ethics_dir / "manual_false_positive_review.csv"
@@ -1068,14 +1111,37 @@ def responsible_ai_view():
     st.warning(DIALECT_CAVEAT)
     st.write(LINGUISTIC_ROBUSTNESS)
     st.write(DIALECT_NOT_IDENTITY)
+    st.markdown("**False-positive rates by predicted dialect (QARiB, validation)**")
+    if region_rates is not None:
+        st.caption("Exploratory: regions are predicted by an independent dialect model, not AraTox ground truth.")
+        st.dataframe(region_rate_view(region_rates), hide_index=True, width="stretch")
+        st.caption(
+            "Non-toxic flagged = share of non-toxic comments given at least one label. "
+            "Label FP rate = false positives divided by negative label slots. "
+            "Counts are small (Gulf: 8 of 203 non-toxic comments at 0.50), so treat gaps as a hypothesis for a dialect-labelled audit."
+        )
+    else:
+        st.info("Run `uv run python scripts/analyze_dialect_false_positive_rates.py` to create the per-dialect rates.")
     region_path = ethics_dir / "false_positive_by_predicted_region.csv"
     if region_path.is_file():
-        st.caption(EXPLORATORY_REGION_LABEL)
-        st.table(read_table(region_path))
+        with st.expander("Composition of the manual-review sample by predicted region"):
+            st.caption("This is each region's share of the review sample, not a false-positive rate.")
+            st.table(read_table(region_path))
 
     st.subheader("Annotation bias")
     st.write(ANNOTATION_BIAS)
-    st.caption("This is a general limitation of supervised toxicity classification, not a finding about the AraTox annotators.")
+    consistency_path = ethics_dir / "label_consistency_terms.csv"
+    if consistency_path.is_file():
+        st.write(ANNOTATION_EVIDENCE)
+        consistency = read_table(consistency_path)
+        consistency.insert(1, "gloss", consistency["term"].map(TERM_GLOSSES).fillna(""))
+        for label in TOXIC_LABELS:
+            consistency[label] = consistency[label].map(lambda value: f"{value:.0%}")
+        consistency = consistency[["term", "gloss", "n", "Hatred", "Cussing", "Sexual", "Racial", "Appearance", "Violence"]]
+        st.dataframe(consistency.rename(columns={"term": "Term", "gloss": "Gloss"}), hide_index=True, width="stretch")
+        st.caption("Share of training comments containing each term that carry each label.")
+    else:
+        st.info("Run `uv run python scripts/analyze_dialect_false_positive_rates.py` to create the label-consistency table.")
 
     st.subheader("Potential misuse")
     st.markdown(

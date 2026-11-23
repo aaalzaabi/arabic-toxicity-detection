@@ -16,6 +16,8 @@ outputs/ethics/*
 !outputs/ethics/qarib_operating_points.json
 !outputs/ethics/qarib_threshold_tradeoff.csv
 !outputs/ethics/qarib_threshold_tradeoff_per_label.csv
+!outputs/ethics/false_positive_rate_by_predicted_region.csv
+!outputs/ethics/label_consistency_terms.csv
 outputs/final/dry_run_validation/*.csv
 outputs/final/invalid_first500_test/*.csv
 !data/raw/.gitkeep
