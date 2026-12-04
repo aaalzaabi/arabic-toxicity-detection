@@ -926,9 +926,9 @@ def dialect_check_view():
 
 
 TERM_GLOSSES = {
-    "خولات": "Egyptian slur for effeminate men",
-    "منايك": "profanity, \"sodomites\"",
-    "العصملي": "\"the Ottoman\", political/national insult",
+    "متخلف": "\"backward\", general insult",
+    "حمار": "\"donkey\", general insult",
+    "مرتزق": "\"mercenary\", political insult",
 }
 
 

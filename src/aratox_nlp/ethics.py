@@ -223,7 +223,8 @@ def score_matrix(frame: pd.DataFrame, prefix: str) -> np.ndarray:
 ANNOTATION_EVIDENCE = (
     "AraTox shows this in practice: the same recurring term often receives different category "
     "sets from one comment to the next, especially across Hatred, Racial and Cussing. "
-    "A model cannot be more consistent than its labels."
+    "Some variation may reflect context, but it illustrates category overlap and motivates an "
+    "annotation audit."
 )
 TRAINING_OBJECTIVE_NOTE = (
     "Because a false positive falls on a person's legitimate comment, it should usually cost more "

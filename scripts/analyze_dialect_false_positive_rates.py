@@ -21,7 +21,7 @@ from aratox_nlp.ethics import false_positive_rates_by_region, label_consistency
 ETHICS = ROOT / "outputs" / "ethics"
 PREDICTIONS = ROOT / "outputs" / "predictions"
 # Recurring terms whose labels vary across comments (gloss in the report, Table C1).
-CONSISTENCY_TERMS = ("خولات", "منايك", "العصملي")
+CONSISTENCY_TERMS = ("متخلف", "حمار", "مرتزق")
 
 
 def main():
